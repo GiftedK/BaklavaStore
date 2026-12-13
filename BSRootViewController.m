@@ -1,9 +1,11 @@
 #import "BSRootViewController.h"
+#import "BSLocalization.h"
 #import "BSVersionPickerViewController.h"
 #import "BSStore.h"
 #import "BSBackup.h"
 #import "BSBackupsViewController.h"
 #import "BSIPAExport.h"
+#import "BSLibraryViewController.h"
 #import "BSPrivate.h"
 
 @interface UIImage (BSPrivate)
@@ -36,13 +38,18 @@ typedef NS_ENUM(NSInteger, BSSection) {
 	[super viewDidLoad];
 	self.title = @"BaklavaStore";
 	self.iconCache = [NSCache new];
-	self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"archivebox"] style:UIBarButtonItemStylePlain target:self action:@selector(showBackups)];
+	UIBarButtonItem *backups = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"archivebox"] style:UIBarButtonItemStylePlain target:self action:@selector(showBackups)];
+	backups.accessibilityLabel = BSL(@"Backups");
+	UIBarButtonItem *library = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"books.vertical"] style:UIBarButtonItemStylePlain target:self action:@selector(showLibrary)];
+	library.accessibilityLabel = BSL(@"Library");
+	self.navigationItem.rightBarButtonItems = @[backups, library];
+	self.navigationItem.leftBarButtonItem = [self languageButton];
 	[self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"Cell"];
 
 	self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
 	self.searchController.searchResultsUpdater = self;
 	self.searchController.obscuresBackgroundDuringPresentation = NO;
-	self.searchController.searchBar.placeholder = @"Kurulu uygulamalarda ara";
+	self.searchController.searchBar.placeholder = BSL(@"Search installed apps");
 	self.navigationItem.searchController = self.searchController;
 	self.definesPresentationContext = YES;
 
@@ -119,14 +126,14 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
-	return section == BSSectionDownload ? @"İndir" : [NSString stringWithFormat:@"Kurulu Uygulamalar (%lu)", (unsigned long)self.filteredApps.count];
+	return section == BSSectionDownload ? BSL(@"Download") : [NSString stringWithFormat:BSL(@"Installed Apps (%lu)"), (unsigned long)self.filteredApps.count];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
 	if (section != BSSectionDownload) return nil;
 	NSString *version = [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"] ?: @"1.0";
-	return [NSString stringWithFormat:@"BaklavaStore v%@\nMuffinStore (Mineek) temel alınmıştır · GPL-3.0\nUygulamalar, cihazda App Store'a giriş yapılmış hesapla indirilir.", version];
+	return [NSString stringWithFormat:BSL(@"BaklavaStore v%@\nBased on MuffinStore (Mineek) · GPL-3.0\nApps are downloaded with the Apple ID signed in to the App Store on this device."), version];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -135,8 +142,8 @@ typedef NS_ENUM(NSInteger, BSSection) {
 	UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
 
 	if (indexPath.section == BSSectionDownload) {
-		content.text = @"Link veya ID ile indir";
-		content.secondaryText = @"App Store linki ya da uygulama ID'si gir";
+		content.text = BSL(@"Download by link or ID");
+		content.secondaryText = BSL(@"Enter an App Store link or app ID");
 		content.image = [UIImage systemImageNamed:@"arrow.down.circle.fill"];
 		content.textProperties.color = [UIColor systemBlueColor];
 		cell.accessoryType = UITableViewCellAccessoryNone;
@@ -172,27 +179,27 @@ typedef NS_ENUM(NSInteger, BSSection) {
 {
 	NSString *bundleId = app[@"bundleId"];
 	NSString *version = [BSBackup installedVersionForBundleId:bundleId];
-	NSString *message = version ? [NSString stringWithFormat:@"Kurulu sürüm: %@", version] : bundleId;
+	NSString *message = version ? [NSString stringWithFormat:BSL(@"Installed version: %@"), version] : bundleId;
 	NSUInteger backupCount = [[BSBackup allBackups] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"bundleId == %@", bundleId]].count;
 
 	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:app[@"name"] message:message preferredStyle:UIAlertControllerStyleActionSheet];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Eski sürüm indir" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Download an older version") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self lookupAndChooseVersionForApp:app];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Verileri yedekle" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Back up data") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self backupApp:app];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"IPA olarak dışa aktar" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Export as IPA") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self chooseIPAExportForApp:app fromView:view];
 	}]];
 	if (backupCount > 0) {
-		NSString *title = [NSString stringWithFormat:@"Yedekleri göster (%lu)", (unsigned long)backupCount];
+		NSString *title = [NSString stringWithFormat:BSL(@"Show backups (%lu)"), (unsigned long)backupCount];
 		[sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 			BSBackupsViewController *vc = [[BSBackupsViewController alloc] initWithBundleId:bundleId];
 			[self.navigationController pushViewController:vc animated:YES];
 		}]];
 	}
-	[sheet addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
 	sheet.popoverPresentationController.sourceView = view ?: self.view;
 	sheet.popoverPresentationController.sourceRect = view ? view.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
 	[self presentViewController:sheet animated:YES completion:nil];
@@ -200,10 +207,10 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)lookupAndChooseVersionForApp:(NSDictionary *)app
 {
-	[self showProgress:@"Uygulama App Store'da aranıyor…"];
+	[self showProgress:BSL(@"Looking up the app on the App Store…")];
 	[BSStore lookupAppIdForBundleId:app[@"bundleId"] completion:^(long long appId, NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (errorMessage) [self showAlert:@"Hata" message:errorMessage];
+			if (errorMessage) [self showAlert:BSL(@"Error") message:errorMessage];
 			else [self chooseVersionForAppId:appId name:app[@"name"]];
 		}];
 	}];
@@ -211,16 +218,16 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)backupApp:(NSDictionary *)app
 {
-	[self showProgress:[NSString stringWithFormat:@"%@ yedekleniyor…", app[@"name"]]];
+	[self showProgress:[NSString stringWithFormat:BSL(@"Backing up %@…"), app[@"name"]]];
 	[BSBackup backupBundleId:app[@"bundleId"] completion:^(BSBackupInfo *backup, NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (errorMessage) { [self showAlert:@"Yedeklenemedi" message:errorMessage]; return; }
+			if (errorMessage) { [self showAlert:BSL(@"Backup failed") message:errorMessage]; return; }
 			NSString *size = [NSByteCountFormatter stringFromByteCount:(long long)backup.size countStyle:NSByteCountFormatterCountStyleFile];
-			NSString *msg = [NSString stringWithFormat:@"%@ verileri yedeklendi (%@%@).", backup.name, size,
+			NSString *msg = [NSString stringWithFormat:BSL(@"%@ data backed up (%@%@)."), backup.name, size,
 			                 backup.version ? [NSString stringWithFormat:@", v%@", backup.version] : @""];
-			UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Yedek alındı" message:msg preferredStyle:UIAlertControllerStyleAlert];
-			[alert addAction:[UIAlertAction actionWithTitle:@"Tamam" style:UIAlertActionStyleCancel handler:nil]];
-			[alert addAction:[UIAlertAction actionWithTitle:@"Yedekleri göster" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+			UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"Backup complete") message:msg preferredStyle:UIAlertControllerStyleAlert];
+			[alert addAction:[UIAlertAction actionWithTitle:BSL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+			[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Show backups") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 				[self.navigationController pushViewController:[[BSBackupsViewController alloc] initWithBundleId:backup.bundleId] animated:YES];
 			}]];
 			[self presentViewController:alert animated:YES completion:nil];
@@ -232,17 +239,15 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)chooseIPAExportForApp:(NSDictionary *)app fromView:(UIView *)view
 {
-	NSString *msg = @"IPA, Documents/BaklavaStore/IPAs klasörüne kaydedilir.\n\n"
-	                @"App Store uygulamaları şifrelidir; IPA sadece bu Apple ID ile giriş yapılmış cihazlarda çalışır.\n\n"
-	                @"\"Kişisel bilgileri temizle\" seçilirse iTunesMetadata.plist içindeki Apple ID e-postan ve adın silinir.";
-	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"IPA olarak dışa aktar" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Tam IPA (kendi kullanımım için)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	NSString *msg = BSL(@"The IPA is saved to the Documents/BaklavaStore/IPAs folder.\n\nApp Store apps are encrypted; the IPA only works on devices signed in with this Apple ID.\n\nIf you choose \"Remove personal info\", your Apple ID email and name are removed from iTunesMetadata.plist.");
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:BSL(@"Export as IPA") message:msg preferredStyle:UIAlertControllerStyleActionSheet];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Full IPA (for my own use)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self exportIPAForApp:app strip:NO];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Kişisel bilgileri temizle" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Remove personal info") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self exportIPAForApp:app strip:YES];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
 	sheet.popoverPresentationController.sourceView = view.window ? view : self.view;
 	sheet.popoverPresentationController.sourceRect = view.window ? view.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
 	[self presentViewController:sheet animated:YES completion:nil];
@@ -251,20 +256,23 @@ typedef NS_ENUM(NSInteger, BSSection) {
 - (void)exportIPAForApp:(NSDictionary *)app strip:(BOOL)strip
 {
 	NSString *name = app[@"name"];
-	[self showProgress:[NSString stringWithFormat:@"%@ paketleniyor…", name]];
+	[self showProgress:[NSString stringWithFormat:BSL(@"Packaging %@…"), name]];
 	[BSIPAExport exportBundleId:app[@"bundleId"] stripPersonalInfo:strip progress:^(double fraction) {
-		[self showProgress:[NSString stringWithFormat:@"%@ paketleniyor… %%%d", name, (int)(fraction * 100)]];
+		[self showProgress:[NSString stringWithFormat:BSL(@"Packaging %@… %d%%"), name, (int)(fraction * 100)]];
 	} completion:^(NSURL *ipaURL, unsigned long long size, BSEncryptionState encryption, NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (errorMessage) { [self showAlert:@"Dışa aktarılamadı" message:errorMessage]; return; }
+			if (errorMessage) { [self showAlert:BSL(@"Export failed") message:errorMessage]; return; }
 			NSString *sizeText = [NSByteCountFormatter stringFromByteCount:(long long)size countStyle:NSByteCountFormatterCountStyleFile];
-			NSString *state = encryption == BSEncryptionFairPlay ? @"🔒 Şifreli: sadece bu Apple ID ile çalışır."
-			                : encryption == BSEncryptionNone ? @"🔓 Şifresiz."
-			                : @"Şifreleme durumu anlaşılamadı.";
-			NSString *msg = [NSString stringWithFormat:@"%@ (%@)\n%@\n\nKonum: Documents/BaklavaStore/IPAs", ipaURL.lastPathComponent, sizeText, state];
-			UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"IPA hazır" message:msg preferredStyle:UIAlertControllerStyleAlert];
-			[alert addAction:[UIAlertAction actionWithTitle:@"Tamam" style:UIAlertActionStyleCancel handler:nil]];
-			[alert addAction:[UIAlertAction actionWithTitle:@"Paylaş" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+			NSString *state = encryption == BSEncryptionFairPlay ? BSL(@"🔒 Encrypted: only works with this Apple ID.")
+			                : encryption == BSEncryptionNone ? BSL(@"🔓 Not encrypted.")
+			                : BSL(@"Couldn't determine encryption.");
+			NSString *msg = [NSString stringWithFormat:BSL(@"%@ (%@)\n%@\n\nLocation: Documents/BaklavaStore/IPAs"), ipaURL.lastPathComponent, sizeText, state];
+			UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"IPA ready") message:msg preferredStyle:UIAlertControllerStyleAlert];
+			[alert addAction:[UIAlertAction actionWithTitle:BSL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+			[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Open Library") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+				[self showLibrary];
+			}]];
+			[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Share") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 				UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[ipaURL] applicationActivities:nil];
 				share.popoverPresentationController.sourceView = self.view;
 				share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
@@ -276,6 +284,35 @@ typedef NS_ENUM(NSInteger, BSSection) {
 	}];
 }
 
+- (void)showLibrary
+{
+	[self.navigationController pushViewController:[BSLibraryViewController new] animated:YES];
+}
+
+#pragma mark - Dil
+
+- (UIBarButtonItem *)languageButton
+{
+	NSString *chosen = [BSLocalization preferredLanguage];
+	NSMutableArray *actions = [NSMutableArray array];
+	UIAction *automatic = [UIAction actionWithTitle:BSL(@"Automatic (device language)") image:nil identifier:nil handler:^(UIAction *a) {
+		[BSLocalization setPreferredLanguage:nil];
+	}];
+	automatic.state = chosen ? UIMenuElementStateOff : UIMenuElementStateOn;
+	[actions addObject:automatic];
+	for (NSString *lang in [BSLocalization availableLanguages]) {
+		UIAction *a = [UIAction actionWithTitle:[BSLocalization displayNameForLanguage:lang] image:nil identifier:nil handler:^(UIAction *action) {
+			[BSLocalization setPreferredLanguage:lang];
+		}];
+		a.state = [chosen isEqualToString:lang] ? UIMenuElementStateOn : UIMenuElementStateOff;
+		[actions addObject:a];
+	}
+	UIMenu *menu = [UIMenu menuWithTitle:BSL(@"Language") children:actions];
+	UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"globe"] menu:menu];
+	item.accessibilityLabel = BSL(@"Language");
+	return item;
+}
+
 - (void)showBackups
 {
 	[self.navigationController pushViewController:[[BSBackupsViewController alloc] initWithBundleId:nil] animated:YES];
@@ -285,17 +322,17 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)promptForLink
 {
-	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Uygulama" message:@"App Store linkini veya uygulama ID'sini gir" preferredStyle:UIAlertControllerStyleAlert];
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"App") message:BSL(@"Enter the App Store link or app ID") preferredStyle:UIAlertControllerStyleAlert];
 	[alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
 		tf.placeholder = @"https://apps.apple.com/app/id123456789";
 		tf.clearButtonMode = UITextFieldViewModeWhileEditing;
 		tf.autocorrectionType = UITextAutocorrectionTypeNo;
 		tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
 	}];
-	[alert addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Devam" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Continue") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
 		long long appId = [BSStore appIdFromLink:alert.textFields.firstObject.text];
-		if (appId <= 0) [self showAlert:@"Geçersiz link" message:@"Linkte \"/id123456\" kısmı bulunamadı."];
+		if (appId <= 0) [self showAlert:BSL(@"Invalid link") message:BSL(@"The link doesn't contain an \"/id123456\" part.")];
 		else [self chooseVersionForAppId:appId name:nil];
 	}]];
 	[self presentViewController:alert animated:YES completion:nil];
@@ -304,17 +341,17 @@ typedef NS_ENUM(NSInteger, BSSection) {
 - (void)chooseVersionForAppId:(long long)appId name:(NSString *)name
 {
 	NSString *title = name ?: [NSString stringWithFormat:@"ID %lld", appId];
-	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:@"Hangi sürümü indirmek istiyorsun?" preferredStyle:UIAlertControllerStyleActionSheet];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Sürüm listesinden seç" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:BSL(@"Which version do you want to download?") preferredStyle:UIAlertControllerStyleActionSheet];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Choose from the version list") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self showVersionListForAppId:appId];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Sürüm ID'sini elle gir" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Enter version ID manually") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self promptVersionIdForAppId:appId];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"En güncel sürümü indir" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-		[self startDownloadAppId:appId versionId:0 label:@"en güncel sürüm"];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Download the latest version") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+		[self startDownloadAppId:appId versionId:0 label:BSL(@"latest version")];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
 
 	// iPad'de action sheet'in bir kaynağa ihtiyacı var.
 	sheet.popoverPresentationController.sourceView = self.view;
@@ -325,13 +362,13 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)showVersionListForAppId:(long long)appId
 {
-	[self showProgress:@"Sürüm listesi alınıyor…"];
+	[self showProgress:BSL(@"Fetching version list…")];
 	[BSStore fetchVersionsForAppId:appId completion:^(NSArray<NSDictionary *> *versions, NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (errorMessage) { [self showAlert:@"Liste alınamadı" message:errorMessage]; return; }
+			if (errorMessage) { [self showAlert:BSL(@"Couldn't get the list") message:errorMessage]; return; }
 			BSVersionPickerViewController *picker = [[BSVersionPickerViewController alloc] initWithVersions:versions completion:^(NSDictionary *v) {
 				long long versionId = [[NSString stringWithFormat:@"%@", v[@"external_identifier"]] longLongValue];
-				[self startDownloadAppId:appId versionId:versionId label:[NSString stringWithFormat:@"%@", v[@"bundle_version"] ?: @"seçilen sürüm"]];
+				[self startDownloadAppId:appId versionId:versionId label:[NSString stringWithFormat:@"%@", v[@"bundle_version"] ?: BSL(@"selected version")]];
 			}];
 			UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
 			UISheetPresentationController *sheet = nav.sheetPresentationController;
@@ -346,15 +383,15 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)promptVersionIdForAppId:(long long)appId
 {
-	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Sürüm ID" message:@"İndirmek istediğin sürümün ID'sini (external identifier) gir" preferredStyle:UIAlertControllerStyleAlert];
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"Version ID") message:BSL(@"Enter the ID (external identifier) of the version you want to download") preferredStyle:UIAlertControllerStyleAlert];
 	[alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-		tf.placeholder = @"örn. 862512345";
+		tf.placeholder = BSL(@"e.g. 862512345");
 		tf.keyboardType = UIKeyboardTypeNumberPad;
 	}];
-	[alert addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
-	[alert addAction:[UIAlertAction actionWithTitle:@"İndir" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Download") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
 		long long versionId = [alert.textFields.firstObject.text longLongValue];
-		if (versionId <= 0) [self showAlert:@"Geçersiz ID" message:@"Sürüm ID'si sadece rakamlardan oluşmalı."];
+		if (versionId <= 0) [self showAlert:BSL(@"Invalid ID") message:BSL(@"The version ID must contain only digits.")];
 		else [self startDownloadAppId:appId versionId:versionId label:[NSString stringWithFormat:@"ID %lld", versionId]];
 	}]];
 	[self presentViewController:alert animated:YES completion:nil];
@@ -362,11 +399,11 @@ typedef NS_ENUM(NSInteger, BSSection) {
 
 - (void)startDownloadAppId:(long long)appId versionId:(long long)versionId label:(NSString *)label
 {
-	[self showProgress:[NSString stringWithFormat:@"İstek gönderiliyor (%@)…", label]];
+	[self showProgress:[NSString stringWithFormat:BSL(@"Sending request (%@)…"), label]];
 	[BSStore downloadAppId:appId versionId:versionId completion:^(NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (errorMessage) [self showAlert:@"İndirme başarısız" message:errorMessage];
-			else [self showAlert:@"İstek gönderildi" message:@"İndirme arka planda başlayacak; ana ekrandan takip edebilirsin. Uygulama zaten kuruluysa önce silmen gerekebilir."];
+			if (errorMessage) [self showAlert:BSL(@"Download failed") message:errorMessage];
+			else [self showAlert:BSL(@"Request sent") message:BSL(@"The download will start in the background; you can follow it on the home screen. If the app is already installed, you may need to delete it first.")];
 		}];
 	}];
 }
@@ -376,7 +413,7 @@ typedef NS_ENUM(NSInteger, BSSection) {
 - (void)showAlert:(NSString *)title message:(NSString *)message
 {
 	UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Tamam" style:UIAlertActionStyleDefault handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
 	UIViewController *top = self.presentedViewController ?: self;
 	[top presentViewController:alert animated:YES completion:nil];
 }
@@ -384,7 +421,7 @@ typedef NS_ENUM(NSInteger, BSSection) {
 - (void)showProgress:(NSString *)message
 {
 	if (self.progressAlert) { self.progressAlert.message = [message stringByAppendingString:@"\n\n"]; return; }
-	self.progressAlert = [UIAlertController alertControllerWithTitle:@"Lütfen bekle" message:[message stringByAppendingString:@"\n\n"] preferredStyle:UIAlertControllerStyleAlert];
+	self.progressAlert = [UIAlertController alertControllerWithTitle:BSL(@"Please wait") message:[message stringByAppendingString:@"\n\n"] preferredStyle:UIAlertControllerStyleAlert];
 	UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
 	spinner.translatesAutoresizingMaskIntoConstraints = NO;
 	[spinner startAnimating];

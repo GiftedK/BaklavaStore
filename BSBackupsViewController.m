@@ -1,4 +1,5 @@
 #import "BSBackupsViewController.h"
+#import "BSLocalization.h"
 #import "BSBackup.h"
 
 @interface UIImage (BSBackupsPrivate)
@@ -29,7 +30,7 @@
 - (void)viewDidLoad
 {
 	[super viewDidLoad];
-	self.title = @"Yedekler";
+	self.title = BSL(@"Backups");
 	self.dateFormatter = [NSDateFormatter new];
 	self.dateFormatter.dateStyle = NSDateFormatterMediumStyle;
 	self.dateFormatter.timeStyle = NSDateFormatterShortStyle;
@@ -64,13 +65,13 @@
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
-	return [NSString stringWithFormat:@"%lu yedek", (unsigned long)self.backups.count];
+	return [NSString stringWithFormat:BSL(@"%lu backups"), (unsigned long)self.backups.count];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
-	if (self.backups.count == 0) return @"Henüz yedek yok. Ana ekranda bir uygulamaya dokunup \"Verileri yedekle\"yi seç.";
-	return [NSString stringWithFormat:@"Yedekler şurada duruyor:\n%@", [BSBackup backupsDirectory]];
+	if (self.backups.count == 0) return BSL(@"No backups yet. Tap an app on the home screen and choose \"Back up data\".");
+	return [NSString stringWithFormat:BSL(@"Backups are stored here:\n%@"), [BSBackup backupsDirectory]];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -105,17 +106,17 @@
 	BSBackupInfo *b = self.backups[indexPath.row];
 	UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
 
-	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:b.name message:b.version ? [NSString stringWithFormat:@"Yedek sürümü: %@", b.version] : nil preferredStyle:UIAlertControllerStyleActionSheet];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Geri yükle" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:b.name message:b.version ? [NSString stringWithFormat:BSL(@"Backup version: %@"), b.version] : nil preferredStyle:UIAlertControllerStyleActionSheet];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Restore") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self confirmRestore:b];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Paylaş (.zip)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Share (.zip)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
 		[self share:b fromView:cell];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"Sil" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
 		[self confirmDelete:b];
 	}]];
-	[sheet addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
+	[sheet addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
 	sheet.popoverPresentationController.sourceView = cell ?: self.view;
 	sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
 	[self presentViewController:sheet animated:YES completion:nil];
@@ -132,22 +133,22 @@
 {
 	NSString *installed = [BSBackup installedVersionForBundleId:b.bundleId];
 	if (![BSBackup isInstalled:b.bundleId]) {
-		[self showAlert:@"Uygulama kurulu değil" message:@"Verileri geri yüklemek için önce uygulamayı kurman gerekiyor. Ana ekrandan \"Link veya ID ile indir\" ile kurabilirsin."];
+		[self showAlert:BSL(@"App not installed") message:BSL(@"To restore data, install the app first. You can install it with \"Download by link or ID\" on the home screen.")];
 		return;
 	}
 
-	NSMutableString *msg = [NSMutableString stringWithString:@"Uygulamanın şu anki verileri silinip yedektekilerle değiştirilecek. Geri yüklemeden önce uygulamayı uygulama değiştiriciden kapat."];
+	NSMutableString *msg = [NSMutableString stringWithString:BSL(@"The app's current data will be deleted and replaced with the backup. Close the app in the app switcher before restoring.")];
 	if (b.version && installed && ![b.version isEqualToString:installed]) {
-		[msg appendFormat:@"\n\n⚠️ Sürümler farklı: yedek %@, kurulu %@. Uygulama bu verileri okuyamayabilir.", b.version, installed];
+		[msg appendFormat:BSL(@"\n\n⚠️ Versions differ: backup %@, installed %@. The app may not be able to read this data."), b.version, installed];
 	}
-	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Geri yüklensin mi?" message:msg preferredStyle:UIAlertControllerStyleAlert];
-	[alert addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Geri yükle" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
-		[self showProgress:@"Veriler geri yükleniyor…"];
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"Restore?") message:msg preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Restore") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+		[self showProgress:BSL(@"Restoring data…")];
 		[BSBackup restoreBackup:b completion:^(NSString *errorMessage) {
 			[self hideProgressThen:^{
-				if (errorMessage) [self showAlert:@"Geri yüklenemedi" message:errorMessage];
-				else [self showAlert:@"Tamam" message:[NSString stringWithFormat:@"%@ verileri geri yüklendi. Uygulamayı açabilirsin.", b.name]];
+				if (errorMessage) [self showAlert:BSL(@"Restore failed") message:errorMessage];
+				else [self showAlert:BSL(@"OK") message:[NSString stringWithFormat:BSL(@"%@ data restored. You can open the app now."), b.name]];
 			}];
 		}];
 	}]];
@@ -156,11 +157,11 @@
 
 - (void)confirmDelete:(BSBackupInfo *)b
 {
-	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Yedek silinsin mi?" message:@"Bu işlem geri alınamaz." preferredStyle:UIAlertControllerStyleAlert];
-	[alert addAction:[UIAlertAction actionWithTitle:@"İptal" style:UIAlertActionStyleCancel handler:nil]];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Sil" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:BSL(@"Delete backup?") message:BSL(@"This can't be undone.") preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
 		NSString *error = nil;
-		if (![BSBackup deleteBackup:b error:&error]) [self showAlert:@"Silinemedi" message:error];
+		if (![BSBackup deleteBackup:b error:&error]) [self showAlert:BSL(@"Couldn't delete") message:error];
 		[self reload];
 	}]];
 	[self presentViewController:alert animated:YES completion:nil];
@@ -168,10 +169,10 @@
 
 - (void)share:(BSBackupInfo *)b fromView:(UIView *)view
 {
-	[self showProgress:@"Yedek paketleniyor…"];
+	[self showProgress:BSL(@"Packaging backup…")];
 	[BSBackup zipBackup:b completion:^(NSURL *zipURL, NSString *errorMessage) {
 		[self hideProgressThen:^{
-			if (!zipURL) { [self showAlert:@"Paketlenemedi" message:errorMessage]; return; }
+			if (!zipURL) { [self showAlert:BSL(@"Packaging failed") message:errorMessage]; return; }
 			UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[zipURL] applicationActivities:nil];
 			vc.popoverPresentationController.sourceView = view ?: self.view;
 			vc.popoverPresentationController.sourceRect = view ? view.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
@@ -185,7 +186,7 @@
 - (void)showAlert:(NSString *)title message:(NSString *)message
 {
 	UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Tamam" style:UIAlertActionStyleDefault handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:BSL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
 	UIViewController *top = self.presentedViewController ?: self;
 	[top presentViewController:alert animated:YES completion:nil];
 }
@@ -193,7 +194,7 @@
 - (void)showProgress:(NSString *)message
 {
 	if (self.progressAlert) { self.progressAlert.message = message; return; }
-	self.progressAlert = [UIAlertController alertControllerWithTitle:@"Lütfen bekle" message:[message stringByAppendingString:@"\n\n"] preferredStyle:UIAlertControllerStyleAlert];
+	self.progressAlert = [UIAlertController alertControllerWithTitle:BSL(@"Please wait") message:[message stringByAppendingString:@"\n\n"] preferredStyle:UIAlertControllerStyleAlert];
 	UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
 	spinner.translatesAutoresizingMaskIntoConstraints = NO;
 	[spinner startAnimating];

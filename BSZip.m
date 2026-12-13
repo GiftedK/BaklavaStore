@@ -1,4 +1,5 @@
 #import "BSZip.h"
+#import "BSLocalization.h"
 
 #pragma mark - CRC32
 
@@ -65,12 +66,12 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 	[fm removeItemAtPath:zipPath error:nil];
 	[fm createDirectoryAtPath:zipPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
 	if (![fm createFileAtPath:zipPath contents:nil attributes:nil]) {
-		if (errorMessage) *errorMessage = @"Zip dosyası oluşturulamadı.";
+		if (errorMessage) *errorMessage = BSL(@"Couldn't create the zip file.");
 		return nil;
 	}
 	_out = [NSFileHandle fileHandleForWritingAtPath:zipPath];
 	if (!_out) {
-		if (errorMessage) *errorMessage = @"Zip dosyasına yazılamadı.";
+		if (errorMessage) *errorMessage = BSL(@"Couldn't write to the zip file.");
 		return nil;
 	}
 	_path = [zipPath copy];
@@ -92,7 +93,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 {
 	NSError *err = nil;
 	if (![_out writeData:data error:&err]) {
-		if (errorMessage) *errorMessage = [NSString stringWithFormat:@"Yazılamadı (yer kalmamış olabilir): %@", err.localizedDescription];
+		if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Write failed (you may be out of space): %@"), err.localizedDescription];
 		return NO;
 	}
 	return YES;
@@ -104,7 +105,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 {
 	NSData *nameData = [name dataUsingEncoding:NSUTF8StringEncoding];
 	if (nameData.length > kBSMax16) {
-		if (errorMessage) *errorMessage = @"Dosya yolu çok uzun.";
+		if (errorMessage) *errorMessage = BSL(@"File path is too long.");
 		return NO;
 	}
 	uint16_t dosTime = 0, dosDate = 0;
@@ -149,7 +150,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 				NSError *err = nil;
 				NSData *chunk = [source readDataUpToLength:kBSChunk error:&err];
 				if (!chunk) {
-					if (errorMessage) *errorMessage = [NSString stringWithFormat:@"%@ okunamadı: %@", name.lastPathComponent, err.localizedDescription];
+					if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Couldn't read %@: %@"), name.lastPathComponent, err.localizedDescription];
 					return NO;
 				}
 				if (chunk.length == 0) break;
@@ -161,7 +162,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 			}
 		}
 		if (written != size) {
-			if (errorMessage) *errorMessage = [NSString stringWithFormat:@"%@ paketlenirken boyutu değişti.", name.lastPathComponent];
+			if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"%@ changed size while packaging."), name.lastPathComponent];
 			return NO;
 		}
 		// CRC'yi yerel başlığa yaz
@@ -171,7 +172,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 		unsigned long long end = 0;
 		if (![_out seekToOffset:localOffset + 14 error:&err] || ![_out writeData:crcData error:&err] ||
 		    ![_out seekToEndReturningOffset:&end error:&err]) {
-			if (errorMessage) *errorMessage = [NSString stringWithFormat:@"Zip yazılamadı: %@", err.localizedDescription];
+			if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Couldn't write zip: %@"), err.localizedDescription];
 			return NO;
 		}
 	}
@@ -255,7 +256,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 {
 	NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
 	if (![attrs[NSFileType] isEqualToString:NSFileTypeRegular]) {
-		if (errorMessage) *errorMessage = [NSString stringWithFormat:@"%@ bulunamadı.", path.lastPathComponent];
+		if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"%@ not found."), path.lastPathComponent];
 		return NO;
 	}
 	return [self addFile:path as:zipName attributes:attrs error:errorMessage];
@@ -272,7 +273,7 @@ static void BSDosDateTime(NSDate *date, uint16_t *dosTime, uint16_t *dosDate)
 	NSFileManager *fm = [NSFileManager defaultManager];
 	NSDictionary *rootAttrs = [fm attributesOfItemAtPath:dir error:nil];
 	if (![rootAttrs[NSFileType] isEqualToString:NSFileTypeDirectory]) {
-		if (errorMessage) *errorMessage = [NSString stringWithFormat:@"%@ klasörü bulunamadı.", dir.lastPathComponent];
+		if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Folder %@ not found."), dir.lastPathComponent];
 		return NO;
 	}
 	if (![self addDirectoryEntry:zipName attributes:rootAttrs error:errorMessage]) return NO;

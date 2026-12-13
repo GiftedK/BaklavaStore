@@ -1,4 +1,5 @@
 #import "BSBackup.h"
+#import "BSLocalization.h"
 #import "BSPrivate.h"
 #import "BSZip.h"
 
@@ -73,7 +74,7 @@ static void BSMain(void (^block)(void))
 	}
 	NSArray *items = [fm contentsOfDirectoryAtPath:src error:&err];
 	if (!items) {
-		if (errorMessage) *errorMessage = [NSString stringWithFormat:@"Klasör okunamadı: %@", err.localizedDescription];
+		if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Couldn't read folder: %@"), err.localizedDescription];
 		return NO;
 	}
 	for (NSString *name in items) {
@@ -93,7 +94,7 @@ static void BSMain(void (^block)(void))
 		} else {
 			[fm removeItemAtPath:to error:nil];
 			if (![fm copyItemAtPath:from toPath:to error:&err]) {
-				if (errorMessage) *errorMessage = [NSString stringWithFormat:@"%@ kopyalanamadı: %@", name, err.localizedDescription];
+				if (errorMessage) *errorMessage = [NSString stringWithFormat:BSL(@"Couldn't copy %@: %@"), name, err.localizedDescription];
 				return NO;
 			}
 		}
@@ -141,7 +142,7 @@ static void BSMain(void (^block)(void))
 		LSApplicationProxy *proxy = [self proxyForBundleId:bundleId];
 		NSString *container = [proxy respondsToSelector:@selector(dataContainerURL)] ? proxy.dataContainerURL.path : nil;
 		if (!proxy || container.length == 0) {
-			BSMain(^{ completion(nil, @"Uygulama bulunamadı ya da veri klasörü yok."); });
+			BSMain(^{ completion(nil, BSL(@"App not found or it has no data folder.")); });
 			return;
 		}
 
@@ -156,7 +157,7 @@ static void BSMain(void (^block)(void))
 		NSString *error = nil;
 		if (![self copyContentsOf:container to:dataPath skip:BSSkippedPaths() error:&error]) {
 			[[NSFileManager defaultManager] removeItemAtPath:path error:nil];
-			BSMain(^{ completion(nil, [NSString stringWithFormat:@"Yedek alınamadı: %@", error]); });
+			BSMain(^{ completion(nil, [NSString stringWithFormat:BSL(@"Couldn't create backup: %@"), error]); });
 			return;
 		}
 
@@ -191,13 +192,13 @@ static void BSMain(void (^block)(void))
 		LSApplicationProxy *proxy = [self proxyForBundleId:backup.bundleId];
 		NSString *container = [proxy respondsToSelector:@selector(dataContainerURL)] ? proxy.dataContainerURL.path : nil;
 		if (!proxy || container.length == 0) {
-			BSMain(^{ completion(@"Uygulama kurulu değil. Önce uygulamayı kur, sonra yedeği geri yükle."); });
+			BSMain(^{ completion(BSL(@"The app isn't installed. Install the app first, then restore the backup.")); });
 			return;
 		}
 		NSString *dataPath = [backup.path stringByAppendingPathComponent:@"Data"];
 		NSFileManager *fm = [NSFileManager defaultManager];
 		if (![fm fileExistsAtPath:dataPath]) {
-			BSMain(^{ completion(@"Yedeğin veri klasörü bulunamadı."); });
+			BSMain(^{ completion(BSL(@"The backup's data folder wasn't found.")); });
 			return;
 		}
 
@@ -217,7 +218,7 @@ static void BSMain(void (^block)(void))
 
 		NSString *error = nil;
 		if (![self copyContentsOf:dataPath to:container skip:@[@".com.apple.mobile_container_manager.metadata.plist", @"SystemData"] error:&error]) {
-			BSMain(^{ completion([NSString stringWithFormat:@"Geri yükleme yarıda kaldı: %@", error]); });
+			BSMain(^{ completion([NSString stringWithFormat:BSL(@"Restore was interrupted: %@"), error]); });
 			return;
 		}
 		// Uygulamanın yazabilmesi için izinleri düzelt
@@ -236,7 +237,7 @@ static void BSMain(void (^block)(void))
 + (BOOL)deleteBackup:(BSBackupInfo *)backup error:(NSString **)errorMessage
 {
 	if (![backup.path hasPrefix:kBSBackupsDir]) {
-		if (errorMessage) *errorMessage = @"Geçersiz yedek yolu.";
+		if (errorMessage) *errorMessage = BSL(@"Invalid backup path.");
 		return NO;
 	}
 	NSError *err = nil;
@@ -254,7 +255,7 @@ static void BSMain(void (^block)(void))
 		NSString *zipPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[root stringByAppendingString:@".zip"]];
 		NSString *error = nil;
 		BOOL ok = [BSZip zipDirectory:backup.path toFile:zipPath rootName:root error:&error];
-		BSMain(^{ completion(ok ? [NSURL fileURLWithPath:zipPath] : nil, ok ? nil : (error ?: @"Bilinmeyen hata")); });
+		BSMain(^{ completion(ok ? [NSURL fileURLWithPath:zipPath] : nil, ok ? nil : (error ?: BSL(@"Unknown error"))); });
 	});
 }
 

@@ -1,4 +1,5 @@
 #import "BSVersionPickerViewController.h"
+#import "BSLocalization.h"
 
 @interface BSVersionPickerViewController () <UISearchResultsUpdating>
 @property (nonatomic, copy) NSArray<NSDictionary *> *versions;
@@ -24,14 +25,14 @@
 - (void)viewDidLoad
 {
 	[super viewDidLoad];
-	self.title = @"Sürüm Seç";
+	self.title = BSL(@"Choose Version");
 	[self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"VersionCell"];
 	self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancelTapped)];
 
 	self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
 	self.searchController.searchResultsUpdater = self;
 	self.searchController.obscuresBackgroundDuringPresentation = NO;
-	self.searchController.searchBar.placeholder = @"Sürüm ara (örn. 2.4)";
+	self.searchController.searchBar.placeholder = BSL(@"Search versions (e.g. 2.4)");
 	self.navigationItem.searchController = self.searchController;
 	self.navigationItem.hidesSearchBarWhenScrolling = NO;
 	self.definesPresentationContext = YES;
@@ -66,8 +67,8 @@
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
 	if (self.searchController.searchBar.text.length > 0)
-		return [NSString stringWithFormat:@"%lu / %lu sürüm", (unsigned long)self.filtered.count, (unsigned long)self.versions.count];
-	return [NSString stringWithFormat:@"%lu sürüm bulundu", (unsigned long)self.versions.count];
+		return [NSString stringWithFormat:BSL(@"%lu / %lu versions"), (unsigned long)self.filtered.count, (unsigned long)self.versions.count];
+	return [NSString stringWithFormat:BSL(@"%lu versions found"), (unsigned long)self.versions.count];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath

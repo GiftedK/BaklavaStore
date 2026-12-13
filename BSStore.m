@@ -1,4 +1,5 @@
 #import "BSStore.h"
+#import "BSLocalization.h"
 #import "BSPrivate.h"
 #import <dlfcn.h>
 
@@ -37,13 +38,13 @@ static void BSMain(void (^block)(void))
 		if (error) { BSMain(^{ completion(nil, error.localizedDescription); }); return; }
 		NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 200;
 		if (status != 200) {
-			BSMain(^{ completion(nil, [NSString stringWithFormat:@"Sunucu hatası (HTTP %ld)", (long)status]); });
+			BSMain(^{ completion(nil, [NSString stringWithFormat:BSL(@"Server error (HTTP %ld)"), (long)status]); });
 			return;
 		}
 		NSError *jsonError = nil;
 		id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
 		if (![json isKindOfClass:[NSDictionary class]]) {
-			BSMain(^{ completion(nil, @"Sunucudan geçersiz yanıt geldi."); });
+			BSMain(^{ completion(nil, BSL(@"Invalid response from the server.")); });
 			return;
 		}
 		BSMain(^{ completion(json, nil); });
@@ -60,7 +61,7 @@ static void BSMain(void (^block)(void))
 		if (errorMessage) { completion(0, errorMessage); return; }
 		NSArray *results = json[@"results"];
 		if (![results isKindOfClass:[NSArray class]] || results.count == 0) {
-			completion(0, @"Bu uygulama App Store'da bulunamadı (sistem uygulaması ya da başka bölgeye ait olabilir).");
+			completion(0, BSL(@"This app wasn't found on the App Store (it may be a system app or belong to another region)."));
 			return;
 		}
 		completion([results[0][@"trackId"] longLongValue], nil);
@@ -74,7 +75,7 @@ static void BSMain(void (^block)(void))
 		if (errorMessage) { completion(nil, errorMessage); return; }
 		NSArray *versions = json[@"data"];
 		if (![versions isKindOfClass:[NSArray class]] || versions.count == 0) {
-			completion(nil, @"Sunucuda bu uygulamanın sürüm kaydı yok. Sürüm ID'sini elle girmeyi dene.");
+			completion(nil, BSL(@"The server has no version history for this app. Try entering the version ID manually."));
 			return;
 		}
 		completion(versions, nil);
@@ -90,8 +91,8 @@ static void BSMain(void (^block)(void))
 
 + (void)downloadAppId:(long long)appId versionId:(long long)versionId completion:(void (^)(NSString *))completion
 {
-	if (appId <= 0) { BSMain(^{ completion(@"Geçersiz uygulama ID'si."); }); return; }
-	if (![self loadStoreKitUI]) { BSMain(^{ completion(@"StoreKitUI yüklenemedi. Uygulama TrollStore ile mi kuruldu?"); }); return; }
+	if (appId <= 0) { BSMain(^{ completion(BSL(@"Invalid app ID.")); }); return; }
+	if (![self loadStoreKitUI]) { BSMain(^{ completion(BSL(@"Couldn't load StoreKitUI. Was the app installed with TrollStore?")); }); return; }
 
 	NSString *adamId = [NSString stringWithFormat:@"%lld", appId];
 	NSMutableString *buyParams = [NSMutableString stringWithFormat:@"productType=C&price=0&salableAdamId=%@&pricingParameters=pricingParameter", adamId];
@@ -113,7 +114,7 @@ static void BSMain(void (^block)(void))
 				BSMain(^{ completion(nil); });
 			}];
 		} @catch (NSException *exception) {
-			completion([NSString stringWithFormat:@"İndirme başlatılamadı: %@", exception.reason]);
+			completion([NSString stringWithFormat:BSL(@"Couldn't start the download: %@"), exception.reason]);
 		}
 	});
 }

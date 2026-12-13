@@ -1,0 +1,32 @@
+#ifndef BSMACHO_H
+#define BSMACHO_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+// Mach-O (çalıştırılabilir dosya) başlığını okuyup mimarileri ve FairPlay şifrelemesini bulur.
+// Veri bir okuma fonksiyonu üzerinden gelir; böylece hem normal dosyada hem de IPA'nın içinde çalışır.
+
+// Okuma fonksiyonu: offset'ten len bayt okur, okunan bayt sayısını döner.
+typedef size_t (*BSMachOReadFunc)(void *context, uint64_t offset, void *buffer, size_t length);
+
+enum {
+	BSArchARMv7   = 1 << 0,
+	BSArchARMv7s  = 1 << 1,
+	BSArchARM64   = 1 << 2,
+	BSArchARM64e  = 1 << 3,
+	BSArchOther   = 1 << 4,
+};
+
+typedef struct {
+	uint32_t archs;       // BSArch* bayrakları
+	int encrypted;        // 1 = şifreli, 0 = şifresiz, -1 = anlaşılamadı
+	int valid;            // Mach-O olarak tanındı mı
+} BSMachOInfo;
+
+BSMachOInfo BSMachOInspect(BSMachOReadFunc read, void *context);
+
+// Normal bir dosyayı inceler
+BSMachOInfo BSMachOInspectFile(const char *path);
+
+#endif /* BSMACHO_H */
