@@ -36,4 +36,7 @@ int64_t BSZipStoredDataOffset(BSZipArchive *zip, const BSZipEntry *entry);
 // Zip dosyasının kendisini okumak için (stored kayıtlarda doğrudan okuma)
 size_t BSZipReadRaw(BSZipArchive *zip, uint64_t offset, void *buffer, size_t length);
 
+// Bellekteki ham deflate verisini açar. Başarılıysa açılan boyutu döner (outSize'a eşit), *out free() ile bırakılır.
+int64_t BSZipInflateBuffer(const uint8_t *in, size_t inLen, uint64_t outSize, uint8_t **out);
+
 #endif /* BSZIPREADER_H */

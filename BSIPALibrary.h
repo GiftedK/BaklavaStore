@@ -34,6 +34,8 @@
 @property (nonatomic, copy) NSString *purchaseDate;
 @property (nonatomic) long long itemId;           // App Store ID
 @property (nonatomic) long long versionId;        // softwareVersionExternalIdentifier
+// Apple'ın bu uygulama için verdiği tüm sürüm ID'leri (softwareVersionExternalIdentifiers), indirildiği ana kadar
+@property (nonatomic, copy) NSArray<NSNumber *> *versionIds;
 @property (nonatomic, copy) NSString *appleId;    // kişisel bilgi (temizlenmediyse)
 @property (nonatomic) BOOL hasPersonalInfo;
 
@@ -45,6 +47,9 @@
 // 32 bit kod içeriyor mu
 - (BOOL)contains32Bit;
 @end
+
+// Sürüm ID listesini (sayı ya da metin) NSNumber dizisine çevirir; boşsa nil
+NSArray<NSNumber *> *BSVersionIdList(id value);
 
 @interface BSIPALibrary : NSObject
 

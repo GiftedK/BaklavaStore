@@ -2,6 +2,7 @@
 #import "BSLibraryViewController.h"
 #import "BSIPALibrary.h"
 #import "BSStore.h"
+#import "BSFavorites.h"
 #import "BSLocalization.h"
 #import "UIViewController+BSAlerts.h"
 
@@ -137,6 +138,11 @@
 	BSDetailSection *actions = [self sectionWithTitle:nil];
 	if (i.itemId > 0) {
 		[self add:actions action:BSL(@"Download this version from the App Store") icon:@"icloud.and.arrow.down" destructive:NO handler:^(UIView *v) { [weakSelf redownload]; }];
+	}
+	if (i.itemId > 0 && i.versionId > 0) {
+		BOOL favorite = [BSFavorites isFavoriteVersion:i.versionId appId:i.itemId];
+		[self add:actions action:favorite ? BSL(@"Remove version from Favorites") : BSL(@"Add version to Favorites")
+		     icon:favorite ? @"star.slash" : @"star" destructive:NO handler:^(UIView *v) { [weakSelf toggleFavoriteVersion]; }];
 	}
 	[self add:actions action:BSL(@"Share") icon:@"square.and.arrow.up" destructive:NO handler:^(UIView *v) { [weakSelf share:v]; }];
 	[self add:actions action:BSL(@"Delete") icon:@"trash" destructive:YES handler:^(UIView *v) { [weakSelf confirmDelete]; }];
@@ -282,6 +288,24 @@
 	UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:self.info.path]] applicationActivities:nil];
 	[self bs_anchorPopover:vc toView:view];
 	[self presentViewController:vc animated:YES completion:nil];
+}
+
+- (void)toggleFavoriteVersion
+{
+	BSIPAInfo *i = self.info;
+	if ([BSFavorites isFavoriteVersion:i.versionId appId:i.itemId]) {
+		[BSFavorites removeFavoriteVersion:i.versionId appId:i.itemId];
+	} else {
+		NSMutableDictionary *entry = [NSMutableDictionary dictionary];
+		entry[@"appId"] = @(i.itemId);
+		entry[@"versionId"] = @(i.versionId);
+		entry[@"version"] = i.version ?: @"?";
+		if (i.name) entry[@"name"] = i.name;
+		if (i.bundleId) entry[@"bundleId"] = i.bundleId;
+		[BSFavorites addFavoriteVersion:entry];
+	}
+	// Satırın yazısı (Ekle/Kaldır) güncellensin.
+	[self buildSections];
 }
 
 - (void)redownload

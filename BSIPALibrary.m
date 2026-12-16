@@ -3,7 +3,7 @@
 #import "BSMachO.h"
 #import "BSLocalization.h"
 
-static const NSInteger kBSCacheFormat = 1;
+static const NSInteger kBSCacheFormat = 2;   // 2: versionIds eklendi
 
 #pragma mark - Okuma yardımcıları (IPA içi)
 
@@ -49,6 +49,18 @@ static NSString *BSString(id v)
 	if ([v isKindOfClass:[NSString class]]) return [(NSString *)v length] ? v : nil;
 	if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
 	return nil;
+}
+
+// Sayı listesine çevirir (plist'te sayı ya da metin olabilir)
+NSArray<NSNumber *> *BSVersionIdList(id value)
+{
+	if (![value isKindOfClass:[NSArray class]]) return nil;
+	NSMutableArray *ids = [NSMutableArray array];
+	for (id item in value) {
+		long long n = [item respondsToSelector:@selector(longLongValue)] ? [item longLongValue] : 0;
+		if (n > 0) [ids addObject:@(n)];
+	}
+	return ids.count ? ids : nil;
 }
 
 static NSString *BSDateString(id v)
@@ -113,6 +125,7 @@ static NSString *BSDateString(id v)
 	if (self.purchaseDate) d[@"purchaseDate"] = self.purchaseDate;
 	d[@"itemId"] = @(self.itemId);
 	d[@"versionId"] = @(self.versionId);
+	if (self.versionIds.count) d[@"versionIds"] = self.versionIds;
 	if (self.appleId) d[@"appleId"] = self.appleId;
 	d[@"hasPersonalInfo"] = @(self.hasPersonalInfo);
 	if (self.iconPath) d[@"iconFile"] = self.iconPath.lastPathComponent;
@@ -136,6 +149,7 @@ static NSString *BSDateString(id v)
 	self.purchaseDate = BSString(d[@"purchaseDate"]);
 	self.itemId = [d[@"itemId"] longLongValue];
 	self.versionId = [d[@"versionId"] longLongValue];
+	self.versionIds = BSVersionIdList(d[@"versionIds"]);
 	self.appleId = BSString(d[@"appleId"]);
 	self.hasPersonalInfo = [d[@"hasPersonalInfo"] boolValue];
 	NSString *iconFile = BSString(d[@"iconFile"]);
@@ -276,6 +290,7 @@ static NSString *BSDateString(id v)
 		info.purchaseDate = BSDateString(meta[@"purchaseDate"]) ?: BSDateString(download[@"purchaseDate"]);
 		info.itemId = [BSString(meta[@"itemId"]) longLongValue];
 		info.versionId = [BSString(meta[@"softwareVersionExternalIdentifier"]) longLongValue];
+		info.versionIds = BSVersionIdList(meta[@"softwareVersionExternalIdentifiers"]);
 		info.appleId = BSString(meta[@"apple-id"]) ?: BSString(meta[@"appleId"]) ?: BSString(account[@"AppleID"]);
 		info.hasPersonalInfo = info.appleId != nil || account != nil || BSString(meta[@"userName"]) != nil;
 		if (!info.name) info.name = BSString(meta[@"itemName"]);

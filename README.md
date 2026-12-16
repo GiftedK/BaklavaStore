@@ -15,6 +15,28 @@ Nyxian ile cihaz üzerinde derlenmek üzere Objective-C ile yazıldı. Arayüz T
   - **Sürüm ID'sini elle gir**,
   - veya **en güncel sürümü indir**.
 - App Store linki ya da uygulama ID'si girerek de indirebilirsin.
+- **App Store'da arama:** Arama çubuğuna yazınca kurulu uygulamaların altında App Store sonuçları da çıkar.
+  Cihazda kurulu olmayan bir uygulamanın da eski sürümünü indirebilirsin. Ücretli uygulamalar sadece
+  satın alındıysa indirilebilir. Arama için giriş gerekmez; cihazın bölgesindeki mağaza kullanılır.
+- **Favoriler:**
+  - Bir uygulamayı sağa kaydır (ya da menüden **Favorilere ekle**) → ana ekranın üstündeki **Favoriler** bölümüne eklenir.
+    Uygulama silinse bile favorilerden eski sürümünü indirebilirsin.
+  - Sürüm listesinde bir sürümü sağa kaydır → **Favori Sürümler**'e eklenir. Oradan tek dokunuşla o sürümü indir.
+  - IPA ayrıntılarından da bir sürümü favorilere ekleyebilirsin.
+- **Sürüm listesi doğrudan iTunes'tan:** ipatool'un kullandığı istek (`volumeStoreDownloadProduct`), kendi girişi
+  yapılmadan StoreServices `SSURLConnectionRequest` ile cihazın App Store servisine (itunesstored) yaptırılır.
+  Hesap anahtarı, kbsync ve cihaz kimliği (appstored'un kaydettiği GUID) gerçek App Store servisinden gelir.
+  Apple'ın cevabındaki `softwareVersionExternalIdentifiers` = uygulamanın **tüm** sürümleri. Üçüncü taraf sunucu kullanılmaz.
+  Sadece bu Apple ID'nin sahip olduğu uygulamalarda çalışır. Her istek `Documents/BaklavaStore/itunes-log.txt`'ye yazılır.
+- **Her sürümün bilgisi:** Sürüm numarası, build, ID, tarih ve boyut. ipatool'un `get-version-metadata` yöntemiyle
+  her sürümün **kendi IPA'sındaki Info.plist** okunur (IPA indirilmez, sadece o dosya HTTP Range ile alınır).
+  Tarih, Info.plist'in IPA içindeki tarihidir; okunamazsa paketin Last-Modified tarihi kullanılır. Satırlar ekranda göründükçe iTunes'a sorulur (aynı anda en fazla 2 istek) ve cihazda saklanır.
+- **IPA olarak indir:** Bir sürümü seçince **Kur (App Store ile)** ya da **IPA olarak indir**. IPA, Apple'ın dosya
+  sunucusundan indirilir; içine DRM bilgisi (`SC_Info/*.sinf`) ve `iTunesMetadata.plist` eklenip IPA Kütüphanesine
+  kaydedilir. IPA şifrelidir: sadece bu Apple ID ile giriş yapılmış cihazlarda çalışır.
+- **Satın Alınanlar:** Bu Apple ID ile daha önce indirdiğin uygulamaların listesi. App Store'un cihazdaki kendi
+  kaydından (`storeUser.db`) okunur, Apple sunucusuna bağlanılmaz. Silinmiş bir uygulamayı bulup istediğin sürümünü indir.
+  Liste eksikse App Store'da hesabın > **Satın Alınanlar** sayfasını bir kez açıp yenile.
 - **Uygulama verilerini yedekle ve geri yükle** (Apps Manager benzeri):
   - Bir uygulamaya dokun → **Verileri yedekle**. Belgeler, ayarlar ve kayıtlar yedeklenir (önbellek hariç).
   - Sağ üstteki 📦 **Yedekler** ekranından geri yükle, `.zip` olarak paylaş ya da sil.
@@ -50,7 +72,16 @@ Sadece o hesabın daha önce "satın aldığı" (ücretsiz dahil) uygulamaların
 |---|---|
 | `Main.m`, `AppDelegate.*`, `SceneDelegate.*` | Uygulama başlangıcı |
 | `BSRootViewController.*` | Ana ekran: indirme butonu, kurulu uygulamalar, uygulama işlemleri |
-| `BSVersionPickerViewController.*` | Sürüm seçme ekranı |
+| `BSVersionPickerViewController.*` | Sürüm seçme ekranı (favori sürümler dahil) |
+| `BSFavorites.*` | Favori uygulamalar ve favori sürümler |
+| `BSFavoriteVersionsViewController.*` | Favori sürümler ekranı |
+| `BSIconLoader.*` | App Store simgelerini yükleme ve önbellek |
+| `BSiTunesVersions.*` | iTunes'tan sürüm listesi ve sürüm bilgileri (cihazın App Store hesabıyla) |
+| `BSIPADownloader.*` | Seçilen sürümü IPA olarak indirme |
+| `BSRemoteZip.*` | Uzaktaki IPA'dan sadece Info.plist'i okuma (zip dizini çözümleme) |
+| `BSZipAppend.*` | Zip dosyasının sonuna dosya ekleme (sinf, iTunesMetadata) |
+| `BSPurchases.*` | Satın alınan uygulamaları cihazdaki App Store veritabanından okuma |
+| `BSPurchasesViewController.*` | Satın Alınanlar ekranı |
 | `BSStore.*` | App Store araması, sürüm listesi, indirme isteği |
 | `BSBackup.*` | Uygulama verilerini yedekleme ve geri yükleme |
 | `BSBackupsViewController.*` | Yedekler ekranı |
@@ -122,12 +153,14 @@ zip -qr /var/mobile/Documents/BaklavaStore.tipa Payload && echo TAMAM
 
 ## Bilinen sınırlamalar
 
-- Sürüm listesi üçüncü taraf bir sunucudan gelir (`apis.bilin.eu.org`); kapalıysa elle ID gir.
+- Sürüm listesi sadece bu Apple ID'nin sahip olduğu (daha önce indirdiği/satın aldığı) uygulamalarda gelir.
+  Diğerlerinde en güncel sürümü indir ya da sürüm ID'sini elle gir.
 - Uygulama zaten kuruluysa, eski sürümü indirmeden önce silmen gerekebilir.
 - İndirme isteği gönderildikten sonra ilerleme ana ekranda görünür; uygulama içinde takip edilmez.
 
 ## Sürüm geçmişi
 
+- **1.4:** App Store'da arama. Favori uygulamalar ve favori sürümler. Sürüm listesi doğrudan iTunes'tan (build, ID, yükleme tarihi, boyut). Seçilen sürümü IPA olarak indirme. Satın Alınanlar listesi.
 - **1.3:** IPA Kütüphanesi ve IPA ayrıntıları (metadata). İngilizce dil desteği.
 - **1.2:** Uygulama verilerini yedekleme, geri yükleme ve zip olarak paylaşma. Kurulu uygulamayı IPA olarak dışa aktarma.
 - **1.1:** Jailbreak için `.deb` desteği ve Sileo/Zebra deposu (`https://turkarsivcies.github.io/repo/`).
@@ -151,6 +184,12 @@ It is written in Objective-C and built entirely on-device with Nyxian. The UI is
   An optional mode removes your Apple ID email and name from `iTunesMetadata.plist`.
 - 📚 **IPA Library**: browse your exported IPAs and view their details (bundle ID, minimum iOS, architecture,
   encryption, App Store ID, version ID…). Re-download the same version from the App Store, share (AirDrop) or delete.
+- 🔍 **App Store search**: find apps that aren't installed and download any of their versions.
+- ⭐ **Favorites**: pin apps and specific versions, then download them again with one tap.
+- 📅 **Full version list straight from iTunes** (no third-party server, no login): version, build, ID, upload date and size.
+- 📦 **Download any version as IPA** (encrypted, works with your Apple ID), saved to the IPA Library.
+- 🛍️ **Purchased Apps**: read from the App Store's own records on the device (no Apple server login), so you can
+  find apps you deleted and download any version of them.
 - 🌐 **Languages**: English and Turkish. Choose from the globe menu or follow the device language.
 
 **Notes**

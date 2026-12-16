@@ -249,4 +249,26 @@ int64_t BSZipRead(BSZipArchive *zip, const BSZipEntry *entry, uint64_t maxBytes,
 	*out = buf;
 	return (int64_t)produced;
 }
+
+// Bellekteki ham deflate verisini açar (uzaktan okunan zip parçaları için). outSize: beklenen boyut.
+int64_t BSZipInflateBuffer(const uint8_t *in, size_t inLen, uint64_t outSize, uint8_t **out)
+{
+	*out = NULL;
+	if (outSize > 64ull * 1024 * 1024 || !bsz_load_zlib()) return -1;
+	uint8_t *buf = malloc((size_t)(outSize ? outSize : 1));
+	if (!buf) return -1;
+	z_stream s;
+	memset(&s, 0, sizeof(s));
+	if (bsz_inflateInit2(&s, -MAX_WBITS, ZLIB_VERSION, (int)sizeof(z_stream)) != Z_OK) { free(buf); return -1; }
+	s.next_in = (Bytef *)in;
+	s.avail_in = (uInt)inLen;
+	s.next_out = buf;
+	s.avail_out = (uInt)outSize;
+	int status = bsz_inflate(&s, Z_FINISH);
+	uint64_t produced = outSize - s.avail_out;
+	bsz_inflateEnd(&s);
+	if ((status != Z_STREAM_END && status != Z_OK && status != Z_BUF_ERROR) || produced != outSize) { free(buf); return -1; }
+	*out = buf;
+	return (int64_t)produced;
+}
 // --- C ÇEKİRDEK BİTİŞ ---
