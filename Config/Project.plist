@@ -103,9 +103,9 @@
 		</array>
 	</dict>
 	<key>NXBundleShortVersion</key>
-	<string>1.3</string>
+	<string>1.4</string>
 	<key>NXBundleVersion</key>
-	<string>1.3</string>
+	<string>1.4</string>
 	<key>NXClangFlags</key>
 	<array>
 		<string>-target</string>
