@@ -10,14 +10,16 @@ Nyxian ile cihaz üzerinde derlenmek üzere Objective-C ile yazıldı. Arayüz T
 ## 📸 Ekran görüntüleri / Screenshots
 
 <p align="center">
-  <img src="screenshots/home.png" width="220" alt="Ana ekran / Home">
-  <img src="screenshots/versions.png" width="220" alt="Sürüm listesi / Version list">
-  <img src="screenshots/download.png" width="220" alt="Kur ya da IPA indir / Install or download IPA">
+  <img src="screenshots/home.png" width="420" alt="Ana ekran / Home">
+  <img src="screenshots/version-options.png" width="420" alt="Sürüm seçenekleri / Version options">
 </p>
 <p align="center">
-  <img src="screenshots/purchased.png" width="220" alt="Satın Alınanlar / Purchased Apps">
-  <img src="screenshots/library.png" width="220" alt="IPA Kütüphanesi / IPA Library">
-  <img src="screenshots/ipa-details.png" width="220" alt="IPA ayrıntıları / IPA details">
+  <img src="screenshots/actions.png" width="420" alt="Uygulama menüsü / App actions">
+  <img src="screenshots/purchased.png" width="420" alt="Satın Alınanlar / Purchased Apps">
+</p>
+<p align="center">
+  <img src="screenshots/library.png" width="420" alt="IPA Kütüphanesi / IPA Library">
+  <img src="screenshots/ipa-details.png" width="420" alt="IPA ayrıntıları / IPA details">
 </p>
 
 ## Ne yapar?
