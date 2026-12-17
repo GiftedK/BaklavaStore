@@ -7,11 +7,24 @@
 App Store uygulamalarının eski sürümlerini indirmeye yarayan, TrollStore ile kurulan iOS uygulaması.
 Nyxian ile cihaz üzerinde derlenmek üzere Objective-C ile yazıldı. Arayüz Türkçe ve İngilizce; cihazın diline göre açılır.
 
+## 📸 Ekran görüntüleri / Screenshots
+
+<p align="center">
+  <img src="screenshots/home.png" width="220" alt="Ana ekran / Home">
+  <img src="screenshots/versions.png" width="220" alt="Sürüm listesi / Version list">
+  <img src="screenshots/download.png" width="220" alt="Kur ya da IPA indir / Install or download IPA">
+</p>
+<p align="center">
+  <img src="screenshots/purchased.png" width="220" alt="Satın Alınanlar / Purchased Apps">
+  <img src="screenshots/library.png" width="220" alt="IPA Kütüphanesi / IPA Library">
+  <img src="screenshots/ipa-details.png" width="220" alt="IPA ayrıntıları / IPA details">
+</p>
+
 ## Ne yapar?
 
 - Cihazdaki kurulu uygulamaları listeler (arama + ikonlar).
 - Bir uygulamaya dokununca App Store ID'sini bulur, sonra:
-  - **Sürüm listesinden seç** (sürüm geçmişi sunucusundan),
+  - **Sürüm listesinden seç** (doğrudan iTunes'tan),
   - **Sürüm ID'sini elle gir**,
   - veya **en güncel sürümü indir**.
 - App Store linki ya da uygulama ID'si girerek de indirebilirsin.
