@@ -829,7 +829,7 @@ static const NSUInteger kBSMinSearchLength = 2;
 	[BSStore downloadAppId:appId versionId:versionId completion:^(NSString *errorMessage) {
 		[self hideProgressThen:^{
 			if (errorMessage) [self showAlert:BSL(@"Download failed") message:errorMessage];
-			else [self showAlert:BSL(@"Request sent") message:BSL(@"The download will start in the background; you can follow it on the home screen. If the app is already installed, you may need to delete it first.")];
+			else [self showAlert:BSL(@"Request sent") message:BSL(@"The App Store accepted the request. The download will start in the background; you can follow it on the home screen.\n\nIf the app is already installed, you may need to delete it first. If nothing appears, the details are in Documents/BaklavaStore/itunes-log.txt.")];
 		}];
 	}];
 }

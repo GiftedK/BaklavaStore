@@ -22,6 +22,9 @@
 @property (nonatomic, copy) void (^progressBlock)(long long, long long);
 @property (nonatomic, copy) void (^completionBlock)(NSString *, NSString *);
 @property (nonatomic) BOOL cancelled;
+@property (nonatomic) BOOL checkedSpace;
+@property (nonatomic) long long versionId;
+@property (nonatomic) long long appId;
 @end
 
 @implementation BSIPADownloader
@@ -39,6 +42,8 @@ static BSIPADownloader *BSCurrentDownload;
 	if (!d) return;
 	d.cancelled = YES;
 	[d.task cancel];
+	[d.session invalidateAndCancel];   // oturum delegeyi tutar; iptalde de bırakılsın
+	[BSiTunesVersions log:@"IPA: indirme iptal edildi"];
 	[d finishWithPath:nil error:BSL(@"The download was cancelled.")];
 }
 
@@ -65,13 +70,22 @@ static NSString *BSSafeFileName(NSString *text)
 	d.progressBlock = progress;
 	d.completionBlock = completion;
 	BSCurrentDownload = d;
+	d.versionId = versionId;
+	d.appId = appId;
 	[UIApplication sharedApplication].idleTimerDisabled = YES;   // ekran kapanıp indirme durmasın
+	[BSiTunesVersions log:@"--- IPA indirme: uygulama %lld, sürüm %lld", appId, versionId];
 
 	status(BSL(@"Asking iTunes for the download…"));
 	[BSiTunesVersions fetchItemForAppId:appId versionId:versionId completion:^(NSDictionary *item, NSString *errorMessage) {
 		if (d.cancelled) return;
 		NSString *url = [item[@"URL"] isKindOfClass:[NSString class]] ? item[@"URL"] : nil;
-		if (!url) { [d finishWithPath:nil error:errorMessage ?: BSL(@"iTunes didn't return a download address.")]; return; }
+		if (!url) {
+			NSString *problem = errorMessage ?: (item ? BSL(@"Apple no longer serves this version (it may be a 32-bit version or removed from Apple's servers).")
+			                                          : BSL(@"iTunes didn't return a download address."));
+			[BSiTunesVersions log:@"IPA: indirme adresi alınamadı: %@", problem];
+			[d finishWithPath:nil error:problem];
+			return;
+		}
 		NSDictionary *meta = [item[@"metadata"] isKindOfClass:[NSDictionary class]] ? item[@"metadata"] : @{};
 		NSString *appName = name.length ? name : ([meta[@"itemName"] isKindOfClass:[NSString class]] ? meta[@"itemName"] : @"App");
 		NSString *appVersion = version.length ? version : ([meta[@"bundleShortVersionString"] isKindOfClass:[NSString class]] ? meta[@"bundleShortVersionString"] : [NSString stringWithFormat:@"%lld", versionId]);
@@ -89,9 +103,30 @@ static NSString *BSSafeFileName(NSString *text)
 
 #pragma mark - İndirme
 
+// Cihazda kalan boş alan (bayt); bilinmiyorsa -1
+static long long BSFreeSpace(void)
+{
+	NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfFileSystemForPath:NSHomeDirectory() error:nil];
+	return attrs[NSFileSystemFreeSize] ? [attrs[NSFileSystemFreeSize] longLongValue] : -1;
+}
+
 - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask
       didWriteData:(int64_t)bytesWritten totalBytesWritten:(int64_t)totalBytesWritten totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite
 {
+	// Boyut ilk kez belli olunca yer var mı bak: IPA'nın kendisi + sonradan eklenenler için pay.
+	if (!self.checkedSpace && totalBytesExpectedToWrite > 0) {
+		self.checkedSpace = YES;
+		long long available = BSFreeSpace();
+		[BSiTunesVersions log:@"IPA: boyut %lld bayt, boş alan %lld bayt", (long long)totalBytesExpectedToWrite, available];
+		if (available >= 0 && available < totalBytesExpectedToWrite + 50 * 1024 * 1024) {
+			NSString *need = [NSByteCountFormatter stringFromByteCount:totalBytesExpectedToWrite countStyle:NSByteCountFormatterCountStyleFile];
+			self.cancelled = YES;
+			[downloadTask cancel];
+			[session invalidateAndCancel];
+			[self finishWithPath:nil error:BSLF(@"Not enough storage: the IPA needs %@. Free up some space and try again.", need)];
+			return;
+		}
+	}
 	if (self.progressBlock) self.progressBlock(totalBytesWritten, totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : 0);
 }
 
@@ -99,7 +134,7 @@ static NSString *BSSafeFileName(NSString *text)
 {
 	// Geçici dosya bu metod bitince silinir: hemen kalıcı bir yere taşı.
 	NSInteger status = [downloadTask.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)downloadTask.response).statusCode : 200;
-	if (status != 200) { self.downloadedPath = nil; return; }
+	if (status != 200) { [BSiTunesVersions log:@"IPA: sunucu HTTP %ld döndürdü", (long)status]; self.downloadedPath = nil; return; }
 	NSString *partial = [[BSIPAExport exportsDirectory] stringByAppendingPathComponent:@".partial"];
 	[[NSFileManager defaultManager] createDirectoryAtPath:partial withIntermediateDirectories:YES attributes:nil error:nil];
 	NSString *dest = [partial stringByAppendingPathComponent:self.fileName];
@@ -112,7 +147,11 @@ static NSString *BSSafeFileName(NSString *text)
 {
 	[session finishTasksAndInvalidate];
 	if (self.cancelled) return;
-	if (error) { [self finishWithPath:nil error:error.localizedDescription]; return; }
+	if (error) {
+		[BSiTunesVersions log:@"IPA: indirme hatası %@ (%ld) %@", error.domain, (long)error.code, error.localizedDescription];
+		[self finishWithPath:nil error:error.localizedDescription];
+		return;
+	}
 	if (!self.downloadedPath) {
 		NSInteger status = [task.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
 		[self finishWithPath:nil error:BSLF(@"The download failed (HTTP %ld).", (long)status)];
@@ -122,8 +161,10 @@ static NSString *BSSafeFileName(NSString *text)
 	NSString *path = self.downloadedPath;
 	NSDictionary *item = self.item;
 	NSString *fileName = self.fileName;
+	long long appId = self.appId, versionId = self.versionId;
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
 		NSString *problem = [BSIPADownloader patchIPA:path item:item];
+		if (problem) [BSiTunesVersions log:@"IPA: tamamlanamadı: %@", problem];
 		NSString *finalPath = nil;
 		if (!problem) {
 			// Aynı adda dosya varsa sonuna sayı ekle
@@ -136,6 +177,11 @@ static NSString *BSSafeFileName(NSString *text)
 			if (![[NSFileManager defaultManager] moveItemAtPath:path toPath:finalPath error:&moveError]) {
 				problem = moveError.localizedDescription;
 				finalPath = nil;
+				[BSiTunesVersions log:@"IPA: kütüphaneye taşınamadı: %@", problem];
+			} else {
+				[BSiTunesVersions log:@"IPA: hazır: %@", finalPath.lastPathComponent];
+				// Sürüm listesinde bilinmeyen kalan sürümler için: bilgiyi indirilen paketten öğren.
+				if (versionId > 0) [BSiTunesVersions learnInfoFromIPA:finalPath appId:appId versionId:versionId];
 			}
 		}
 		if (problem) [[NSFileManager defaultManager] removeItemAtPath:path error:nil];

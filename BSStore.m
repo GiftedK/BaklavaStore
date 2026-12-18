@@ -4,6 +4,7 @@
 #import "BSIPALibrary.h"
 #import "BSiTunesVersions.h"
 #import <dlfcn.h>
+#import <UIKit/UIKit.h>
 
 
 static void BSMain(void (^block)(void))
@@ -245,15 +246,82 @@ static NSDictionary *BSAppFromResult(NSDictionary *r)
 	return NSClassFromString(@"SKUIItemStateCenter") != nil;
 }
 
+// Bir nesnenin kısa açıklaması (günlük için)
+static NSString *BSShortDescription(id obj)
+{
+	NSString *text = [[obj description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+	return text.length > 700 ? [[text substringToIndex:700] stringByAppendingString:@"…"] : (text ?: @"nil");
+}
+
+// Nesnede key varsa değerini döndürür (yoksa nil; KVC istisnası atmaz)
+static id BSValue(id obj, NSString *key)
+{
+	if (!obj || ![obj respondsToSelector:NSSelectorFromString(key)]) return nil;
+	@try { return [obj valueForKey:key]; } @catch (NSException *e) { return nil; }
+}
+
+// App Store'un satın alma cevabından hata çıkarır. Hata yoksa nil.
+// Her ayrıntı günlüğe yazılır: başarısız kurulumların nedeni buradan bulunur.
+static NSString *BSPurchaseProblem(id result)
+{
+	NSArray *items = [result isKindOfClass:[NSArray class]] ? result : (result ? @[result] : @[]);
+	[BSiTunesVersions log:@"kurulum: cevap %@ (%lu öğe)", result ? NSStringFromClass([result class]) : @"nil", (unsigned long)items.count];
+	NSString *problem = nil;
+	for (id item in items) {
+		[BSiTunesVersions log:@"kurulum: öğe %@: %@", NSStringFromClass([item class]), BSShortDescription(item)];
+		NSError *error = [item isKindOfClass:[NSError class]] ? item : nil;
+		if (!error) {
+			id value = BSValue(item, @"error");
+			if ([value isKindOfClass:[NSError class]]) error = value;
+		}
+		if (error) {
+			[BSiTunesVersions log:@"kurulum: hata %@ (%ld) %@ %@", error.domain, (long)error.code, error.localizedDescription, BSShortDescription(error.userInfo)];
+			if (!problem) problem = error.localizedDescription.length ? error.localizedDescription : [NSString stringWithFormat:@"%@ (%ld)", error.domain, (long)error.code];
+		}
+		id downloads = BSValue(item, @"downloadIdentifiers");
+		NSUInteger downloadCount = [downloads isKindOfClass:[NSArray class]] ? [downloads count] : 0;
+		if ([downloads isKindOfClass:[NSArray class]]) [BSiTunesVersions log:@"kurulum: %lu indirme başlatıldı", (unsigned long)downloadCount];
+		id response = BSValue(item, @"responseDictionary") ?: BSValue(item, @"rawResponseDictionary");
+		if ([response isKindOfClass:[NSDictionary class]]) {
+			NSDictionary *dict = response;
+			NSString *failure = dict[@"failureType"] ? [dict[@"failureType"] description] : nil;
+			NSString *message = [dict[@"customerMessage"] isKindOfClass:[NSString class]] ? dict[@"customerMessage"] : nil;
+			NSDictionary *dialog = [dict[@"dialog"] isKindOfClass:[NSDictionary class]] ? dict[@"dialog"] : nil;
+			if (!message && [dialog[@"message"] isKindOfClass:[NSString class]]) message = dialog[@"message"];
+			[BSiTunesVersions log:@"kurulum: App Store cevabı failureType=%@ mesaj=%@ anahtarlar=%@", failure ?: @"-", message ?: @"-",
+			                      [[dict.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","]];
+			// Hata: failureType varsa; ya da hiç indirme başlamadıysa ve App Store bir mesaj gösterdiyse.
+			if (!problem && (failure.length || (downloadCount == 0 && dialog && message.length)))
+				problem = message.length ? message : BSLF(@"The App Store returned error %@.", failure);
+		}
+	}
+	return problem;
+}
+
 + (void)downloadAppId:(long long)appId versionId:(long long)versionId completion:(void (^)(NSString *))completion
 {
 	if (appId <= 0) { BSMain(^{ completion(BSL(@"Invalid app ID.")); }); return; }
-	if (![self loadStoreKitUI]) { BSMain(^{ completion(BSL(@"Couldn't load StoreKitUI. Was the app installed with TrollStore?")); }); return; }
+	if (![self loadStoreKitUI]) {
+		[BSiTunesVersions log:@"kurulum: StoreKitUI yüklenemedi"];
+		BSMain(^{ completion(BSL(@"Couldn't load StoreKitUI. BaklavaStore must be installed with TrollStore or a jailbreak package manager (Sileo, Zebra).")); });
+		return;
+	}
 
 	NSString *adamId = [NSString stringWithFormat:@"%lld", appId];
 	NSMutableString *buyParams = [NSMutableString stringWithFormat:@"productType=C&price=0&salableAdamId=%@&pricingParameters=pricingParameter", adamId];
 	if (versionId > 0) [buyParams appendFormat:@"&appExtVrsId=%lld", versionId];
 	[buyParams appendString:@"&clientBuyId=1&installed=0&trolled=1"];
+	[BSiTunesVersions log:@"--- Kurulum isteği: uygulama %lld, sürüm %lld (iOS %@)", appId, versionId, [UIDevice currentDevice].systemVersion];
+
+	// completion sadece bir kez çağrılsın (cevap ya da zaman aşımı)
+	__block BOOL finished = NO;
+	void (^finish)(NSString *) = ^(NSString *problem) {
+		BSMain(^{
+			if (finished) return;
+			finished = YES;
+			completion(problem);
+		});
+	};
 
 	BSMain(^{
 		@try {
@@ -265,12 +333,25 @@ static NSDictionary *BSAppFromResult(NSDictionary *r)
 
 			id center = [NSClassFromString(@"SKUIItemStateCenter") defaultCenter];
 			id context = [NSClassFromString(@"SKUIClientContext") defaultContext];
+			if (!center || !offer || !item) {
+				[BSiTunesVersions log:@"kurulum: StoreKitUI nesneleri oluşturulamadı (center=%@ offer=%@ item=%@)", center ? @"var" : @"yok", offer ? @"var" : @"yok", item ? @"var" : @"yok"];
+				finish(BSL(@"Couldn't prepare the App Store request on this iOS version."));
+				return;
+			}
 			id purchases = [center _newPurchasesWithItems:@[item]];
+			[BSiTunesVersions log:@"kurulum: istek gönderiliyor (%@)", purchases ? NSStringFromClass([purchases class]) : @"satın alma nesnesi yok"];
 			[center _performPurchases:purchases hasBundlePurchase:NO withClientContext:context completionBlock:^(id result) {
-				BSMain(^{ completion(nil); });
+				finish(BSPurchaseProblem(result));
 			}];
+			// Cevap hiç gelmezse bekleme ekranı açık kalmasın (şifre sorulursa diye süre uzun).
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(90 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+				if (finished) return;
+				[BSiTunesVersions log:@"kurulum: App Store 90 saniyede cevap vermedi"];
+				finish(BSL(@"The App Store didn't answer the install request. Check the home screen; if nothing is downloading, try again."));
+			});
 		} @catch (NSException *exception) {
-			completion([NSString stringWithFormat:BSL(@"Couldn't start the download: %@"), exception.reason]);
+			[BSiTunesVersions log:@"kurulum: istisna %@: %@", exception.name, exception.reason];
+			finish([NSString stringWithFormat:BSL(@"Couldn't start the download: %@"), exception.reason]);
 		}
 	});
 }

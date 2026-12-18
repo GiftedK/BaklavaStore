@@ -25,6 +25,8 @@ static NSString *BSText(id value)
 // iTunes'tan sonradan öğrenilen sürüm bilgileri: versionId -> {version, build, uploaded, size} (boş = bulunamadı)
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSDictionary *> *resolvedInfo;
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *pendingNames;
+// Bilgisi bulunamayan sürümlerin nedeni: versionId -> kısa açıklama
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *problems;
 @end
 
 @implementation BSVersionPickerViewController
@@ -60,6 +62,32 @@ static NSString *BSText(id value)
 
 	[self reloadFavorites];
 	[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(favoritesChanged) name:BSFavoritesDidChangeNotification object:nil];
+
+	// Aşağı çekince bulunamayan sürümler tekrar sorulur.
+	if (self.appId > 0) {
+		UIRefreshControl *refresh = [UIRefreshControl new];
+		[refresh addTarget:self action:@selector(retryUnknownVersions) forControlEvents:UIControlEventValueChanged];
+		self.refreshControl = refresh;
+	}
+}
+
+// Bilgisi bulunamayan sürümleri unut ve görünen satırları yeniden sor.
+- (void)retryUnknownVersions
+{
+	[BSiTunesVersions forgetFailuresForAppId:self.appId];
+	for (NSNumber *vid in self.problems.allKeys) [self.resolvedInfo removeObjectForKey:vid];
+	[self.problems removeAllObjects];
+	[self.tableView reloadData];
+	[self.refreshControl endRefreshing];
+}
+
+- (void)retryVersion:(NSDictionary *)v
+{
+	NSNumber *vid = @([self versionIdOf:v]);
+	[BSiTunesVersions forgetFailuresForAppId:self.appId];
+	[self.resolvedInfo removeObjectForKey:vid];
+	[self.problems removeObjectForKey:vid];
+	[self.tableView reloadData];
 }
 
 - (void)dealloc
@@ -104,16 +132,24 @@ static NSString *BSText(id value)
 	if (info[@"version"] && [info[@"dateSource"] isEqual:@"infoplist"] && info[@"released"]) return;
 	NSNumber *vid = @([self versionIdOf:v]);
 	if (vid.longLongValue <= 0 || self.resolvedInfo[vid] || [self.pendingNames containsObject:vid]) return;
-	if (!self.resolvedInfo) { self.resolvedInfo = [NSMutableDictionary dictionary]; self.pendingNames = [NSMutableSet set]; }
+	if (!self.resolvedInfo) {
+		self.resolvedInfo = [NSMutableDictionary dictionary];
+		self.pendingNames = [NSMutableSet set];
+		self.problems = [NSMutableDictionary dictionary];
+	}
 	[self.pendingNames addObject:vid];
 	__weak typeof(self) weakSelf = self;
-	[BSiTunesVersions resolveVersionInfo:vid.longLongValue appId:self.appId completion:^(NSDictionary *result) {
+	[BSiTunesVersions resolveVersionInfo:vid.longLongValue appId:self.appId completion:^(NSDictionary *result, NSString *problem) {
 		// Sonuç hemen (önbellekten) gelse bile tablo güncellemesi bir sonraki turda yapılsın.
 		dispatch_async(dispatch_get_main_queue(), ^{
 			BSVersionPickerViewController *me = weakSelf;
 			if (!me) return;
 			[me.pendingNames removeObject:vid];
+			// İptal edildiyse (ikisi de nil) satır bir sonraki gösterimde tekrar sorulsun.
+			if (!result && !problem) return;
 			me.resolvedInfo[vid] = result ?: @{};
+			if (problem && !result) me.problems[vid] = problem;
+			else [me.problems removeObjectForKey:vid];
 			NSMutableArray *paths = [NSMutableArray array];
 			for (NSIndexPath *path in me.tableView.indexPathsForVisibleRows) {
 				NSArray *items = [me itemsInSection:path.section];
@@ -242,6 +278,7 @@ static NSString *BSText(id value)
 	NSMutableArray *notes = [NSMutableArray array];
 	if (self.appId > 0) [notes addObject:BSL(@"Swipe right on a version to add it to your favorites.")];
 	if (self.sourceNote.length) [notes addObject:self.sourceNote];
+	if (self.problems.count) [notes addObject:BSL(@"Pull down to try the unknown versions again. They can still be downloaded by their ID.")];
 	[notes addObject:BSL(@"Version numbers, builds and dates are asked from iTunes as you scroll. They are read from each version's own IPA (its Info.plist), the same way ipatool does.")];
 	return [notes componentsJoinedByString:@"\n\n"];
 }
@@ -282,7 +319,9 @@ static NSString *BSText(id value)
 	NSString *name = info[@"version"];
 	BOOL failed = self.resolvedInfo[@([self versionIdOf:v])] && ![self.pendingNames containsObject:@([self versionIdOf:v])] && !name;
 	content.text = name ?: (failed ? BSL(@"Unknown version") : BSL(@"Looking up version…"));
-	content.secondaryText = [self detailTextFor:v info:info];
+	NSString *detail = [self detailTextFor:v info:info];
+	NSString *problem = failed ? self.problems[@([self versionIdOf:v])] : nil;
+	content.secondaryText = problem.length ? [NSString stringWithFormat:@"%@\n%@", detail, problem] : detail;
 	content.textProperties.font = [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightMedium];
 	content.secondaryTextProperties.color = [UIColor secondaryLabelColor];
 	if ([self isFavorite:v]) {
@@ -327,6 +366,11 @@ static NSString *BSText(id value)
 		[actions addObject:[UIAction actionWithTitle:BSL(@"Copy version ID") image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction *a) {
 			[UIPasteboard generalPasteboard].string = BSText(v[@"external_identifier"]) ?: @"";
 		}]];
+		if (self.problems[@([self versionIdOf:v])]) {
+			[actions addObject:[UIAction actionWithTitle:BSL(@"Try again") image:[UIImage systemImageNamed:@"arrow.clockwise"] identifier:nil handler:^(UIAction *a) {
+				[self retryVersion:v];
+			}]];
+		}
 		return [UIMenu menuWithTitle:@"" children:actions];
 	}];
 }

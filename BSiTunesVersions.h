@@ -30,9 +30,18 @@
 
 // Bir sürümün bilgilerini iTunes'a sorar: version ("2.4.1"), build ("241"), uploaded (NSDate: paketin
 // Apple sunucusuna yüklendiği tarih, Last-Modified), size (bayt). Sonuç cihazda saklanır, bir daha sorulmaz.
-// Aynı anda en fazla 2 istek gider; en son istenen önce sorulur. completion ana thread'de, bulunamazsa nil.
-// Ana thread'den çağrılmalıdır.
-+ (void)resolveVersionInfo:(long long)versionId appId:(long long)appId completion:(void (^)(NSDictionary *info))completion;
+// Aynı anda en fazla 2 istek gider; en son istenen önce sorulur. completion ana thread'de.
+// info bulunamazsa nil olur ve problem nedenini söyler (kullanıcıya gösterilebilir kısa metin).
+// İptal edilen isteklerde ikisi de nil gelir. Ana thread'den çağrılmalıdır.
++ (void)resolveVersionInfo:(long long)versionId appId:(long long)appId
+                completion:(void (^)(NSDictionary *info, NSString *problem))completion;
+
+// Bu uygulama için bu oturumda başarısız olan sürüm sorgularını unutur (tekrar denemek için).
++ (void)forgetFailuresForAppId:(long long)appId;
+
+// İndirilmiş bir IPA'nın kendi Info.plist'inden sürüm bilgisini öğrenip saklar
+// (sürüm listesinde "bilinmeyen" kalan sürümler için yedek yol). Arka plan thread'inden çağrılabilir.
++ (void)learnInfoFromIPA:(NSString *)path appId:(long long)appId versionId:(long long)versionId;
 
 // Daha önce bulunmuş sürüm bilgisi (yoksa nil)
 + (NSDictionary *)cachedInfoForAppId:(long long)appId versionId:(long long)versionId;
@@ -47,6 +56,9 @@
 
 // Günlük dosyasının yolu
 + (NSString *)logPath;
+
+// Günlüğe bir satır yazar (diğer sınıflar da kullanır: kurulum isteği, IPA indirme).
++ (void)log:(NSString *)format, ... NS_FORMAT_FUNCTION(1, 2);
 
 @end
 

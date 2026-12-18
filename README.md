@@ -175,6 +175,7 @@ zip -qr /var/mobile/Documents/BaklavaStore.tipa Payload && echo TAMAM
 
 ## Sürüm geçmişi
 
+- **1.4.1:** Hata düzeltmeleri. Kurulum isteğine App Store'un verdiği cevap artık okunuyor; hata varsa gerçek hata gösteriliyor ve günlüğe yazılıyor. Eski uygulamaların (CFBundleShortVersionString olmayan, ör. 32-bit dönemi) sürüm numaraları artık okunuyor; "son N bayt" isteğini desteklemeyen sunucular ve farklı düzendeki eski paketler için yedek yollar eklendi. "Bilinmeyen sürüm" satırları nedenini gösteriyor; aşağı çekince ya da "Tekrar dene" ile yeniden sorulabiliyor. Bir sürüm IPA olarak indirilince bilgisi paketten öğrenilip listeye yazılıyor. IPA indirmede yer kontrolü. Günlük dosyası dolunca son kayıtlar korunuyor.
 - **1.4:** App Store'da arama. Favori uygulamalar ve favori sürümler. Sürüm listesi doğrudan iTunes'tan (build, ID, yükleme tarihi, boyut). Seçilen sürümü IPA olarak indirme. Satın Alınanlar listesi.
 - **1.3:** IPA Kütüphanesi ve IPA ayrıntıları (metadata). İngilizce dil desteği.
 - **1.2:** Uygulama verilerini yedekleme, geri yükleme ve zip olarak paylaşma. Kurulu uygulamayı IPA olarak dışa aktarma.
